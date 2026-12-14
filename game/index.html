@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>烬原棋局 · Ashen Banner Tactics</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    background: #14100d radial-gradient(1200px 700px at 50% -10%, #3a2a1c 0%, #14100d 60%);
+    color: #f3e9d2; overflow: hidden; user-select: none;
+  }
+  #app { width: 1280px; height: 720px; margin: 0 auto; position: relative; display: flex; flex-direction: column; }
+  /* ---------- header: title, turn order roster, phase ---------- */
+  header {
+    height: 58px; flex: none; display: flex; align-items: center; gap: 14px;
+    padding: 6px 14px; background: linear-gradient(#2b1f14, #1d150e);
+    border-bottom: 2px solid #8a6a35; box-shadow: 0 2px 10px rgba(0,0,0,.5);
+  }
+  #game-title { font-size: 21px; font-weight: 800; letter-spacing: 2px; color: #ffd98a; white-space: nowrap; }
+  #game-title small { display: block; font-size: 9px; letter-spacing: 3px; color: #c9a86a; font-weight: 600; }
+  #chapter-name { font-size: 14px; color: #e8d5a8; white-space: nowrap; border-left: 1px solid #5a4630; padding-left: 12px; }
+  #chapter-name b { color: #fff3d6; }
+  #roster { flex: 1; display: flex; align-items: center; gap: 5px; justify-content: center; }
+  #roster .roster-label { font-size: 11px; color: #c9a86a; margin-right: 2px; letter-spacing: 1px; }
+  .chip {
+    width: 34px; height: 40px; border-radius: 6px; position: relative; cursor: pointer;
+    background: linear-gradient(#3d5a7a, #27405c); border: 1.5px solid #7fa8cf;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 15px; line-height: 1; transition: transform .12s;
+  }
+  .chip.enemy { background: linear-gradient(#7a3d3d, #5c2727); border-color: #cf7f7f; cursor: default; }
+  .chip.acted { filter: grayscale(.85) brightness(.62); }
+  .chip.selected { outline: 2px solid #ffd94d; transform: translateY(-2px); }
+  .chip.dead { opacity: .25; filter: grayscale(1); }
+  .chip .hpbar { width: 26px; height: 4px; background: #20180f; border-radius: 2px; margin-top: 3px; overflow: hidden; }
+  .chip .hpbar i { display: block; height: 100%; background: #7dd95e; }
+  .chip.enemy .hpbar i { background: #ff8a6b; }
+  #phase-box { text-align: right; white-space: nowrap; }
+  #phase-label { font-size: 17px; font-weight: 800; color: #9fd0ff; }
+  #phase-label.enemy { color: #ff9d8a; }
+  #turn-label { font-size: 11px; color: #c9a86a; }
+  /* ---------- main row ---------- */
+  #main { flex: 1; display: flex; min-height: 0; }
+  aside { width: 252px; flex: none; padding: 10px; display: flex; flex-direction: column; gap: 10px; background: rgba(29,21,14,.72); }
+  #left { border-right: 1px solid #5a4630; }
+  #right { border-left: 1px solid #5a4630; }
+  .panel {
+    background: linear-gradient(#2e2115, #241a10); border: 1px solid #8a6a35; border-radius: 9px;
+    padding: 9px 11px; box-shadow: inset 0 1px 0 rgba(255,217,138,.15), 0 3px 8px rgba(0,0,0,.35);
+  }
+  .panel h3 { font-size: 12px; letter-spacing: 2px; color: #ffd98a; margin-bottom: 6px; border-bottom: 1px dashed #5a4630; padding-bottom: 4px; }
+  #objective { font-size: 14px; line-height: 1.55; }
+  #objective .win { color: #9fe870; font-weight: 700; }
+  #objective .lose { color: #ff9d8a; }
+  #objective .count { color: #ffd98a; font-weight: 700; }
+  #log { flex: 1; overflow: hidden; font-size: 12.5px; line-height: 1.65; color: #e2d2ae; }
+  #log .hit { color: #ffd98a; } #log .hurt { color: #ff9d8a; } #log .good { color: #9fe870; }
+  #log .sys { color: #9fd0ff; }
+  #board-wrap { flex: 1; display: flex; align-items: center; justify-content: center; position: relative;
+    background: radial-gradient(700px 520px at 50% 45%, #2c3a26 0%, #171a12 75%); }
+  canvas#board { border: 3px solid #8a6a35; border-radius: 8px; box-shadow: 0 10px 34px rgba(0,0,0,.65); cursor: pointer; }
+  #banner {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; z-index: 5;
+  }
+  #banner span {
+    font-size: 46px; font-weight: 900; letter-spacing: 8px; color: #fff3d6; padding: 10px 44px;
+    background: linear-gradient(90deg, transparent, rgba(20,14,8,.88) 18%, rgba(20,14,8,.88) 82%, transparent);
+    border-top: 2px solid #ffd98a; border-bottom: 2px solid #ffd98a; text-shadow: 0 3px 12px #000;
+  }
+  /* ---------- unit card + forecast ---------- */
+  #unit-card { min-height: 168px; }
+  #unit-card .u-head { display: flex; align-items: center; gap: 9px; }
+  #unit-card .u-face { font-size: 34px; width: 52px; height: 52px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(#3d5a7a, #27405c); border: 1.5px solid #7fa8cf; }
+  #unit-card.enemy .u-face { background: linear-gradient(#7a3d3d, #5c2727); border-color: #cf7f7f; }
+  #unit-card .u-name { font-size: 18px; font-weight: 800; color: #fff3d6; }
+  #unit-card .u-class { font-size: 12px; color: #c9a86a; }
+  #unit-card .u-hp { margin: 8px 0 4px; font-size: 13px; }
+  #unit-card .bigbar { height: 10px; background: #20180f; border: 1px solid #5a4630; border-radius: 5px; overflow: hidden; }
+  #unit-card .bigbar i { display: block; height: 100%; background: linear-gradient(90deg, #57b83e, #8fe870); transition: width .3s; }
+  #unit-card.enemy .bigbar i { background: linear-gradient(90deg, #c24a2e, #ff8a6b); }
+  #unit-card .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px 6px; font-size: 12px; white-space: nowrap; margin-top: 7px; color: #e2d2ae; }
+  #unit-card .stats b { color: #fff3d6; }
+  #unit-card .skill { font-size: 12px; color: #9fd0ff; margin-top: 6px; line-height: 1.45; }
+  #unit-card .terrain { font-size: 12px; color: #b8d98a; margin-top: 3px; }
+  #forecast { display: none; }
+  #forecast .vs { display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; color: #fff3d6; margin-bottom: 5px; }
+  #forecast table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #forecast td, #forecast th { padding: 2.5px 4px; text-align: center; color: #e2d2ae; }
+  #forecast th { color: #c9a86a; font-weight: 600; font-size: 11.5px; }
+  #forecast .big { font-size: 17px; font-weight: 800; color: #ffd94d; }
+  #forecast .tri { font-size: 11.5px; color: #9fd0ff; text-align: center; margin-top: 4px; }
+  .btnrow { display: flex; gap: 7px; flex-wrap: wrap; }
+  button {
+    font-family: inherit; font-size: 13.5px; font-weight: 700; color: #2a1d0e; cursor: pointer;
+    background: linear-gradient(#ffd98a, #d9a94f); border: 1px solid #8a6a35; border-radius: 7px;
+    padding: 8px 12px; box-shadow: 0 2px 5px rgba(0,0,0,.4);
+  }
+  button:hover { filter: brightness(1.08); }
+  button:disabled { filter: grayscale(.8) brightness(.7); cursor: default; }
+  button.ghost { background: linear-gradient(#4a3823, #362817); color: #f3e9d2; }
+  button.danger { background: linear-gradient(#ff9d8a, #d9603f); color: #fff3d6; }
+  #btn-endturn { width: 100%; font-size: 16px; padding: 11px; letter-spacing: 2px; }
+  #hint { font-size: 11.5px; line-height: 1.6; color: #b39b6d; }
+  /* ---------- overlays: title / result / help ---------- */
+  .overlay { position: absolute; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
+    background: rgba(12,9,6,.55); }
+  .sheet {
+    width: 620px; max-height: 660px; overflow: hidden; text-align: center; padding: 30px 40px 26px;
+    background: linear-gradient(#33250f, #211708); border: 2px solid #c9a86a; border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,217,138,.3);
+  }
+  .sheet h1 { font-size: 52px; letter-spacing: 10px; color: #ffd98a; text-shadow: 0 4px 18px rgba(0,0,0,.7); }
+  .sheet h2 { font-size: 34px; letter-spacing: 6px; color: #ffd98a; }
+  .sheet .sub { font-size: 13px; letter-spacing: 5px; color: #c9a86a; margin: 4px 0 14px; }
+  .sheet p { font-size: 14px; line-height: 1.75; color: #e8d5a8; }
+  .chapter-cards { display: flex; gap: 12px; justify-content: center; margin: 18px 0 8px; }
+  .chapter-card {
+    width: 168px; padding: 14px 10px 12px; border-radius: 11px; cursor: pointer; text-align: center;
+    background: linear-gradient(#3d2c17, #2a1d0e); border: 1.5px solid #8a6a35; transition: transform .12s, border-color .12s;
+  }
+  .chapter-card:hover { transform: translateY(-3px); border-color: #ffd98a; }
+  .chapter-card.locked { filter: grayscale(.9) brightness(.6); cursor: default; }
+  .chapter-card.locked:hover { transform: none; }
+  .chapter-card .c-icon { font-size: 36px; }
+  .chapter-card .c-name { font-size: 16px; font-weight: 800; color: #fff3d6; margin: 5px 0 2px; }
+  .chapter-card .c-obj { font-size: 11.5px; color: #c9a86a; line-height: 1.5; }
+  .chapter-card .c-stars { font-size: 15px; color: #ffd94d; letter-spacing: 2px; min-height: 20px; }
+  .sheet .btnrow { justify-content: center; margin-top: 16px; }
+  .sheet .btnrow button { font-size: 15px; padding: 10px 22px; }
+  #result-stats { display: flex; gap: 26px; justify-content: center; margin: 14px 0 4px; font-size: 14px; color: #e8d5a8; }
+  #result-stats b { display: block; font-size: 26px; color: #fff3d6; }
+  #levelups { text-align: left; font-size: 13.5px; line-height: 1.8; color: #b8d98a; margin: 8px auto 0; width: fit-content; }
+  #help-sheet { text-align: left; width: 660px; }
+  #help-sheet h2 { text-align: center; }
+  #help-sheet p { margin: 7px 0; }
+  #help-sheet b { color: #ffd98a; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div id="game-title">烬原棋局<small>ASHEN BANNER TACTICS</small></div>
+    <div id="chapter-name">—</div>
+    <div id="roster"><span class="roster-label">行动顺序</span></div>
+    <div id="phase-box">
+      <div id="phase-label">我方回合</div>
+      <div id="turn-label">第 1 回合</div>
+    </div>
+  </header>
+  <div id="main">
+    <aside id="left">
+      <div class="panel"><h3>胜利条件</h3><div id="objective">—</div></div>
+      <div class="panel" style="flex:1;display:flex;flex-direction:column"><h3>战况日志</h3><div id="log"></div></div>
+    </aside>
+    <div id="board-wrap">
+      <canvas id="board" width="756" height="567"></canvas>
+      <div id="banner"><span id="banner-text"></span></div>
+    </div>
+    <aside id="right">
+      <div class="panel" id="unit-card"><h3>单位</h3><div id="unit-body">点击我方单位查看</div></div>
+      <div class="panel" id="forecast"><h3>战斗预测</h3><div id="forecast-body"></div></div>
+      <div class="btnrow">
+        <button id="btn-attack" class="danger" disabled>⚔ 攻击</button>
+        <button id="btn-heal" disabled>✚ 治疗</button>
+        <button id="btn-wait" class="ghost" disabled>待机</button>
+        <button id="btn-undo" class="ghost" disabled>↩ 撤回移动</button>
+      </div>
+      <button id="btn-endturn">结束回合 ▶</button>
+      <div class="btnrow">
+        <button id="btn-danger" class="ghost">⚠ 敌方威胁范围 (D)</button>
+        <button id="btn-help" class="ghost">玩法 (?)</button>
+        <button id="btn-sound" class="ghost">🔊</button>
+        <button id="btn-menu" class="ghost">章节</button>
+      </div>
+      <div id="hint">选单位 → 蓝格移动 → 红格敌人攻击。森林/要塞有地形加成；剑克斧、斧克枪、枪克剑。弓箭不能近身反击，法师打魔防。主将艾琳倒下即败北。</div>
+    </aside>
+  </div>
+
+  <div class="overlay" id="title-overlay">
+    <div class="sheet">
+      <h1>烬原棋局</h1>
+      <div class="sub">ASHEN BANNER TACTICS</div>
+      <p>灰烬平原的烽火未熄。率领艾琳的义勇军，在网格战场上排兵布阵：<br>
+      抢占森林与要塞、算准武器克制与反击、护住主将——三章战役，步步为营。</p>
+      <div class="chapter-cards" id="chapter-cards"></div>
+      <div class="btnrow">
+        <button id="btn-start">▶ 开始战役</button>
+        <button id="btn-title-help" class="ghost">玩法说明</button>
+      </div>
+      <p style="font-size:11.5px;color:#8a744e;margin-top:12px">鼠标 + 键盘 · 完全离线 · 进度保存在本机</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="result-overlay">
+    <div class="sheet">
+      <h2 id="result-title">胜利</h2>
+      <div class="sub" id="result-sub">—</div>
+      <div id="result-stats"></div>
+      <div id="levelups"></div>
+      <div class="btnrow">
+        <button id="btn-next">下一章 ▶</button>
+        <button id="btn-retry" class="ghost">重打本章</button>
+        <button id="btn-result-menu" class="ghost">章节选择</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="help-overlay">
+    <div class="sheet" id="help-sheet">
+      <h2>玩法说明</h2>
+      <p><b>行动顺序</b>：每回合先是我方全员行动，再轮到敌方。顶部头像栏是我方单位，灰色表示本回合已行动；点头像可快速选中。</p>
+      <p><b>移动与攻击</b>：点选单位，蓝色格子是可移动范围（数字为路径消耗），点蓝格移动；移动后红色标记的敌人可攻击，先看右侧<b>战斗预测</b>（伤害 / 命中 / 必杀 / 是否被反击）再点「攻击」或直接点敌人。也可以不移动直接攻击。移动后未攻击前可「撤回移动」。</p>
+      <p><b>武器三角</b>：剑克斧、斧克枪、枪克剑——克制方命中 +15、伤害 +1。弓箭射程 2–3，不能攻击或反击贴身敌人；法术打魔防；牧师用治疗杖回复同伴（射程 1–2）。</p>
+      <p><b>地形</b>：森林回避 +20、防御 +1；要塞防御 +2、回避 +10，每回合开始回复 20% 生命；山地与河流不可通行（飞马骑士可飞越）；桥梁可通行。</p>
+      <p><b>成长</b>：攻击与击杀得经验，升级提升属性并全回复。主将<b>艾琳</b>倒下即败北；其他同伴倒下会退出本章。按 <b>D</b> 显示敌方威胁范围，<b>Esc</b> 取消选择，<b>Enter</b> 结束回合，<b>M</b> 静音。</p>
+      <div class="btnrow"><button id="btn-help-close">知道了</button></div>
+    </div>
+  </div>
+</div>
+<script src="src/data.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/art.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
